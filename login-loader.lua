@@ -8043,6 +8043,7 @@ local routes={
     [10766972131]={Name="Throw Food"},
     [10769552054]={Name="Urban Reload"},
     [3183403065]={Name="Anime Adventures"},
+    [3317771874]={Name="Pet Simulator 99"},
     [7660436108]={Name="Anime Crusaders X"},
 }
 local api
