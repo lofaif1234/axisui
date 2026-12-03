@@ -2431,36 +2431,26 @@ local Library do
 
                     local Gui = Items["FloatingButton"].Instance
 
-                    local Dragging = false
+                    local DragInput
                     local DragStart
                     local StartPosition
-
-                    local Set = function(Input)
-                        local DragDelta = Input.Position - DragStart
-                        Items["FloatingButton"]:Tween(TweenInfo.new(0.16, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2New(StartPosition.X.Scale, StartPosition.X.Offset + DragDelta.X, StartPosition.Y.Scale, StartPosition.Y.Offset + DragDelta.Y)})
-                    end
-
-                    Items["FloatingButton"]:Connect("InputBegan", function(Input)
-                        if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-                            Dragging = true
-
-                            DragStart = Input.Position
-                            StartPosition = Gui.Position
-
-                            Input.Changed:Connect(function()
-                                if Input.UserInputState == Enum.UserInputState.End then
-                                    Dragging = false
-                                end
-                            end)
-                        end
+                    local DragMoved=false
+                    Items["FloatingButton"]:Connect("InputBegan",function(Input)
+                        if DragInput or(Input.UserInputType~=Enum.UserInputType.Touch and Input.UserInputType~=Enum.UserInputType.MouseButton1)then return end
+                        DragInput=Input DragStart=Input.Position StartPosition=Gui.Position DragMoved=false
                     end)
-
-                    Library:Connect(UserInputService.InputChanged, function(Input)
-                        if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
-                            if Dragging then
-                                Set(Input)
-                            end
-                        end
+                    Library:Connect(UserInputService.InputChanged,function(Input)
+                        if not DragInput then return end
+                        if Input~=DragInput and not(DragInput.UserInputType==Enum.UserInputType.MouseButton1 and Input.UserInputType==Enum.UserInputType.MouseMovement)then return end
+                        local Delta=Input.Position-DragStart
+                        if Delta.Magnitude>8 then DragMoved=true end
+                        if DragMoved then Gui.Position=UDim2New(StartPosition.X.Scale,StartPosition.X.Offset+Delta.X,StartPosition.Y.Scale,StartPosition.Y.Offset+Delta.Y)end
+                    end)
+                    Library:Connect(UserInputService.InputEnded,function(Input)
+                        if Input==DragInput then DragInput=nil end
+                    end)
+                    Items["FloatingButton"]:Connect("Activated",function()
+                        if not DragMoved then Window:SetOpen(not Window.IsOpen)end
                     end)
 
                     Items["FloatingLogo"] = Instances:Create("ImageLabel", {
@@ -3381,13 +3371,6 @@ local Library do
                 end)
             end
 
-            if IsMobile then
-                Items["FloatingButton"]:Connect("InputBegan", function(Input)
-                    if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-                        Window:SetOpen(not Window.IsOpen)
-                    end
-                end)
-            end
 
             function Window:Init()
                 task.delay(1,function() if Library and Library.Holder and Library.Holder.Instance.Parent then Library:StartAutosave() end end)
@@ -3403,10 +3386,17 @@ local Library do
                 end
             end
 
-            Library:Connect(UserInputService.InputBegan, function(Input)
-                if tostring(Input.KeyCode) == Library.MenuKeybind or tostring(Input.UserInputType) == Library.MenuKeybind then
-                    Window:SetOpen(not Window.IsOpen)
-                end
+            local function IsMenuInput(Input,Processed)
+                if Processed or UserInputService:GetFocusedTextBox()then return false end
+                if Input.UserInputType==Enum.UserInputType.Touch or Input.UserInputType==Enum.UserInputType.MouseMovement then return false end
+                local Key=tostring(Input.KeyCode)
+                if Input.KeyCode~=Enum.KeyCode.Unknown and Key==Library.MenuKeybind then return true end
+                local Type=Input.UserInputType
+                return(Type==Enum.UserInputType.MouseButton1 or Type==Enum.UserInputType.MouseButton2 or Type==Enum.UserInputType.MouseButton3)
+                    and tostring(Type)==Library.MenuKeybind
+            end
+            Library:Connect(UserInputService.InputBegan,function(Input,Processed)
+                if IsMenuInput(Input,Processed)then Window:SetOpen(not Window.IsOpen)end
             end)
 
             Window:SetCenter()
@@ -7220,6 +7210,9 @@ local Library do
                     elseif not StringFind(text, "Enum.", 1, true) then
                         text = "Enum.KeyCode." .. text
                     end
+                    if text=="Enum.UserInputType.Touch"or text=="Enum.KeyCode.Unknown"or text=="Enum.UserInputType.MouseMovement"then
+                        text=tostring(Enum.KeyCode.Backspace)
+                    end
                     Keybind.Key = text
                 end
                 if type(Key) == "table" then
@@ -7265,10 +7258,12 @@ local Library do
 
                 local InputBegan
                 InputBegan = UserInputService.InputBegan:Connect(function(Input)
-                    if Input.UserInputType == Enum.UserInputType.Keyboard then
+                    if Input.KeyCode~=Enum.KeyCode.Unknown then
                         Keybind:Set(Input.KeyCode)
-                    else
+                    elseif Input.UserInputType==Enum.UserInputType.MouseButton1 or Input.UserInputType==Enum.UserInputType.MouseButton2 or Input.UserInputType==Enum.UserInputType.MouseButton3 then
                         Keybind:Set(Input.UserInputType)
+                    else
+                        return
                     end
 
                     InputBegan:Disconnect()
