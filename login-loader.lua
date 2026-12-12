@@ -3442,7 +3442,24 @@ local Library do
             end
             Items.Root = create("Frame", {Parent = self.Holder.Instance, Name = "AxisLoader", AnchorPoint = Vector2New(.5,.5), Position = UDim2New(.5,0,.5,0), Size = UDim2New(0,520,0,Height), BackgroundColor3 = Library.Theme.Background, BorderSizePixel = 0, ZIndex = 20})
             Items.Root:AddToTheme({BackgroundColor3 = "Background"})
-            Items.Root:MakeDraggable()
+            local dragInput,dragStart,dragPosition
+            connect(Items.Root.Instance.InputBegan,function(input)
+                local kind=input.UserInputType
+                if kind~=Enum.UserInputType.MouseButton1 and kind~=Enum.UserInputType.Touch then return end
+                if UserInputService:GetFocusedTextBox()then return end
+                local root=Items.Root.Instance
+                local scale=Items.Scale and Items.Scale.Instance.Scale or 1
+                local point=Vector2New(input.Position.X-root.AbsolutePosition.X,input.Position.Y-root.AbsolutePosition.Y)
+                if point.Y<0 or point.Y>78*scale or point.X>root.AbsoluteSize.X-50*scale then return end
+                dragInput=input dragStart=input.Position dragPosition=root.Position
+            end)
+            connect(UserInputService.InputChanged,function(input)
+                if not dragInput or not Loader.Alive or not Items.Root.Instance.Visible then return end
+                if input~=dragInput and not(dragInput.UserInputType==Enum.UserInputType.MouseButton1 and input.UserInputType==Enum.UserInputType.MouseMovement)then return end
+                local delta=input.Position-dragStart
+                Items.Root.Instance.Position=UDim2New(dragPosition.X.Scale,dragPosition.X.Offset+delta.X,dragPosition.Y.Scale,dragPosition.Y.Offset+delta.Y)
+            end)
+            connect(UserInputService.InputEnded,function(input)if input==dragInput then dragInput=nil end end)
             create("UICorner", {Parent = Items.Root.Instance, CornerRadius = UDimNew(0,5)})
             Items.Scale = create("UIScale", {Parent = Items.Root.Instance, Scale = 1})
             local function fit()
@@ -3501,9 +3518,11 @@ local Library do
             end
             if RequireKey then
                 text(Items.Root.Instance,"KeyTitle","License key",20,225,420,18,12).Instance.TextTransparency=.35
-                Items.KeyInput=create("TextBox",{Parent=Items.Root.Instance,Name="Key",Position=UDim2New(0,20,0,247),Size=UDim2New(0,420,0,34),BackgroundColor3=Library.Theme.Element,BorderSizePixel=0,Text="",PlaceholderText="Enter your license key",PlaceholderColor3=FromRGB(125,130,140),TextColor3=Library.Theme.Text,TextSize=13,FontFace=Library.Font,ClearTextOnFocus=false,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=22})
+                Items.KeyInput=create("TextBox",{Parent=Items.Root.Instance,Name="Key",Position=UDim2New(0,20,0,247),Size=UDim2New(0,420,0,34),BackgroundColor3=Library.Theme.Element,BorderSizePixel=0,Text="",PlaceholderText="Enter your license key",PlaceholderColor3=FromRGB(125,130,140),TextColor3=Library.Theme.Text,TextSize=13,FontFace=Library.Font,ClearTextOnFocus=false,TextEditable=true,Active=true,MultiLine=false,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=22})
                 create("UICorner",{Parent=Items.KeyInput.Instance,CornerRadius=UDimNew(0,4)})
                 create("UIPadding",{Parent=Items.KeyInput.Instance,PaddingLeft=UDimNew(0,12),PaddingRight=UDimNew(0,12)})
+                Items.Paste=create("TextButton",{Parent=Items.Root.Instance,Name="PasteKey",Position=UDim2New(0,238,0,121),Size=UDim2New(0,56,0,34),BackgroundColor3=Library.Theme.Element,BorderSizePixel=0,Text="Paste",TextColor3=Library.Theme.Text,TextSize=12,FontFace=Library.Font,AutoButtonColor=false,ZIndex=23})
+                create("UICorner",{Parent=Items.Paste.Instance,CornerRadius=UDimNew(0,4)})
                 local function accessButton(name,label,x,url)
                     local button=create("TextButton",{Parent=Items.Root.Instance,Name=name,Position=UDim2New(0,x,0,331),Size=UDim2New(0,204,0,30),BackgroundColor3=Library.Theme.Element,BorderSizePixel=0,Text=label,FontFace=Library.Font,TextSize=12,TextColor3=Library.Theme.Text,AutoButtonColor=false,ZIndex=22})
                     create("UICorner",{Parent=button.Instance,CornerRadius=UDimNew(0,4)})
@@ -3552,7 +3571,8 @@ local Library do
                 local title=Items.Root.Instance:FindFirstChild("KeyTitle")
                 title.Position=UDim2New(0,20,0,99)
                 title.Size=UDim2New(0,274,0,18)
-                rect(Items.KeyInput,20,121,274,34)
+                rect(Items.KeyInput,20,121,212,34)
+                rect(Items.Paste,238,121,56,34)
                 rect(Items.Linkvertise,20,207,132,30)
                 rect(Items.Premium,162,207,132,30)
             end
@@ -3581,6 +3601,72 @@ local Library do
             if Items.Premium then Items.PremiumIcon=buttonIcon(Items.Premium,"Buy Premium","bag")end
             Items.DiscordIcon=buttonIcon(Items.Discord,"Discord","chat")
             Items.WebsiteIcon=buttonIcon(Items.Website,"Website","globe")
+            local function readClipboard()
+                local readers={}
+                local function add(fn)if type(fn)=="function"then table.insert(readers,fn)end end
+                add(getclipboard)add(get_clipboard)add(readclipboard)add(read_clipboard)
+                if type(clipboard)=="table"then add(clipboard.get)add(clipboard.read)end
+                if type(syn)=="table"then add(syn.get_clipboard)end
+                local empty=false
+                for _,reader in ipairs(readers)do
+                    local ok,value=pcall(reader)
+                    if ok and type(value)=="string"then
+                        value=value:match("^%s*(.-)%s*$")
+                        if value~=""then return value end
+                        empty=true
+                    end
+                end
+                return nil,empty and "empty"or "unavailable"
+            end
+            local function insertKey(text,value,cursor,selection,replaceAll)
+                if replaceAll then return value,#value+1 end
+                local position=math.clamp(tonumber(cursor)or #text+1,1,#text+1)
+                local anchor=tonumber(selection)or -1
+                if anchor<1 then anchor=position end
+                anchor=math.clamp(anchor,1,#text+1)
+                local first,last=math.min(position,anchor),math.max(position,anchor)
+                return text:sub(1,first-1)..value..text:sub(last),first+#value
+            end
+            function Loader:PasteKey(replaceAll,cursor,selection,silent)
+                if not self.Alive or self.Busy or not Items.KeyInput then return false end
+                local box=Items.KeyInput.Instance
+                local value,reason=readClipboard()
+                if not value then
+                    if not silent then
+                        box:CaptureFocus()
+                        self:SetStatus(reason=="empty"and "Clipboard is empty"or "Use Ctrl+V or keyboard Paste",true)
+                    end
+                    return false
+                end
+                local text,caret=insertKey(box.Text,value,cursor or box.CursorPosition,selection or box.SelectionStart,replaceAll~=false)
+                box.Text=text
+                box:CaptureFocus()
+                box.CursorPosition=caret box.SelectionStart=-1
+                task.defer(function()
+                    if self.Alive and box.Parent and UserInputService:GetFocusedTextBox()==box then box.CursorPosition=caret box.SelectionStart=-1 end
+                end)
+                return true
+            end
+            if Items.Paste then connect(Items.Paste.Instance.Activated,function()Loader:PasteKey(true)end)end
+            if Items.KeyInput then
+                connect(Items.KeyInput.Instance.InputBegan,function(input)
+                    if input.UserInputType==Enum.UserInputType.Touch then task.defer(function()
+                        if Loader.Alive and Items.Root.Instance.Visible and UserInputService:GetFocusedTextBox()~=Items.KeyInput.Instance then Items.KeyInput.Instance:CaptureFocus()end
+                    end)end
+                end)
+                connect(UserInputService.InputBegan,function(input)
+                    local box=Items.KeyInput.Instance
+                    if not Loader.Alive or Loader.Busy or not Items.Root.Instance.Visible or UserInputService:GetFocusedTextBox()~=box then return end
+                    if input.KeyCode~=Enum.KeyCode.V or not(UserInputService:IsKeyDown(Enum.KeyCode.LeftControl)or UserInputService:IsKeyDown(Enum.KeyCode.RightControl))then return end
+                    local before,cursor,selection=box.Text,box.CursorPosition,box.SelectionStart
+                    task.delay(.06,function()
+                        if Loader.Alive and not Loader.Busy and box.Parent and UserInputService:GetFocusedTextBox()==box
+                            and box.Text==before and box.CursorPosition==cursor and box.SelectionStart==selection then
+                            Loader:PasteKey(false,cursor,selection,true)
+                        end
+                    end)
+                end)
+            end
             function Loader:SubmitKey()
                 if not self.Alive or self.Busy then return false end
                 local key=Items.KeyInput and Items.KeyInput.Instance.Text:match("^%s*(.-)%s*$") or ""
