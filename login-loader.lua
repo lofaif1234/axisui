@@ -8121,6 +8121,7 @@ local routes={
     [66654135]={Name="Murder Mystery 2"},
     [5750914919]={Name="Fisch"},
     [10155360168]={Name="Illegal Soccer"},
+    [6035872082]={Name="Rivals"},
     [10773416193]={Name="Voxel Wars"},
     [10770730129]={Name="Ragdoll Soccer"},
     [10768371213]={Name="Free Fire Zone"},
